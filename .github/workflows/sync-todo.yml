@@ -1,0 +1,84 @@
+name: Sync README TODO list
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-todo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out dev
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+
+      - name: Update README TODO section
+        shell: bash
+        run: |
+          cat > /tmp/sync_todo.py <<'PY'
+          import re
+          from pathlib import Path
+
+          path = Path("README.md")
+          text = path.read_text()
+
+          utils_block = """- [ ] **luffy/deepscaler/utils.py:45** - Add logging for API calls and errors
+          - [ ] **luffy/deepscaler/utils.py:46** - Support batch processing for multiple prompts
+          - [ ] **luffy/deepscaler/utils.py:47** - Add timeout configuration for API calls
+          - [ ] **luffy/deepscaler/utils.py:107** - Implement Vertex AI initialization and authentication
+          - [ ] **luffy/deepscaler/utils.py:108** - Configure safety settings for content generation
+          - [ ] **luffy/deepscaler/utils.py:109** - Set up GenerativeModel with proper system instructions
+          - [ ] **luffy/deepscaler/utils.py:110** - Implement retry logic with exponential backoff
+          - [ ] **luffy/deepscaler/utils.py:111** - Add comprehensive error handling for API access issues
+          - [ ] **luffy/deepscaler/utils.py:112** - Handle rate limiting and quota management
+          - [ ] **luffy/deepscaler/utils.py:113** - Implement response validation and text extraction
+          - [ ] **luffy/deepscaler/utils.py:114** - Add support for different generation configurations
+          """
+
+          protocol_block = """- [ ] **luffy/verl/verl/protocol.py:114** - Optimize memory usage during tensor reshaping
+          - [ ] **luffy/verl/verl/protocol.py:115** - Add support for different tensor types and shapes
+          - [ ] **luffy/verl/verl/protocol.py:136** - Optimize tensor view operations for performance
+          - [ ] **luffy/verl/verl/protocol.py:137** - Add error handling for invalid batch dimensions
+          - [ ] **luffy/verl/verl/protocol.py:169** - (zhangchi.usc1992) add consistency check
+          - [ ] **luffy/verl/verl/protocol.py:265** - we can actually lift this restriction if needed
+          - [ ] **luffy/verl/verl/protocol.py:351** - (zhangchi.usc1992) whether to copy
+          """
+
+          utils_pattern = re.compile(
+              r"- \[ \] \*\*luffy/deepscaler/utils\.py:45\*\* - Implement OpenAI API client initialization\n.*?(?=- \[ \] \*\*luffy/test\.py:1590\*\*)",
+              re.S,
+          )
+          protocol_pattern = re.compile(
+              r"- \[ \] \*\*luffy/verl/verl/protocol\.py:114\*\* - Implement batch dimension folding.*?(?=- \[ \] \*\*luffy/verl/verl/single_controller/ray/base\.py:439\*\*)",
+              re.S,
+          )
+
+          text, utils_count = utils_pattern.subn(utils_block, text)
+          text, protocol_count = protocol_pattern.subn(protocol_block, text)
+
+          if utils_count != 1 or protocol_count != 1:
+              raise SystemExit(f"Expected one replacement each, got utils={utils_count}, protocol={protocol_count}")
+
+          title = "### 📝 Complete TODO List"
+          if title not in text:
+              raise SystemExit("Required TODO section title is missing")
+
+          path.write_text(text)
+          PY
+          python /tmp/sync_todo.py
+
+      - name: Commit updated README
+        shell: bash
+        run: |
+          if git diff --quiet -- README.md; then
+            echo "README already up to date"
+            exit 0
+          fi
+          git config user.name "Naturederdescribe"
+          git config user.email "351290743+Naturederdescribe@users.noreply.github.com"
+          git add README.md
+          git commit -m "Update TODO list from dev code"
+          git push origin HEAD:dev
